@@ -60,13 +60,14 @@ const backdrop = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderM
       if (d < 1.) c = mix(paint(hiB, bgB, tintB, aB, texB, rectB, px), c, smoothstep(-1., 1., d));
       float s = length((px - shadow.xy) / vec2(shadow.z, shadow.z * .13));
       c *= 1. - shadow.w * (1. - smoothstep(.1, 1., s));
-      if (water.w > 0. && px.y > water.y - 2.) {
+      if (water.w > 0. && px.y > water.y - 50.) {
+        float f = water.w * smoothstep(-50., 150., px.y - water.y);
         vec2 q = (px - water.xy) / vec2(water.z, water.z * .2);
         float l = length(q);
         float ring = pow(max(0., sin(l * 13. - time * 2.6)), 10.) * exp(-l * .9);
         float flow = sin(px.x * .02 + time + px.y * .09) * sin(px.x * .007 - time * .6 + px.y * .05);
-        c = mix(c, c * .92, water.w * smoothstep(0., 26., px.y - water.y));
-        c += water.w * (ring * .34 + max(0., flow) * .045);
+        c = mix(c, c * .92, f);
+        c += ring * .34 * water.w * smoothstep(-24., 8., px.y - water.y) + max(0., flow) * .045 * f;
       }
       gl_FragColor = vec4(c, 1.);
       #include <colorspace_fragment>
@@ -77,25 +78,26 @@ backdrop.renderOrder = -10;
 scene.add(backdrop);
 
 const words = {};
-function wordTex(word) {
-  if (words[word]) return words[word];
+function wordTex(word, track = -14) {
+  const id = word + track;
+  if (words[id]) return words[id];
   const c = document.createElement("canvas"), g = c.getContext("2d");
   const font = "700 300px Inter, sans-serif";
-  g.font = font; g.letterSpacing = "-14px";
+  g.font = font; g.letterSpacing = `${track}px`;
   c.width = Math.ceil(g.measureText(word).width) + 20; c.height = 280;
-  g.font = font; g.letterSpacing = "-14px"; g.textBaseline = "alphabetic"; g.fillStyle = "#000";
+  g.font = font; g.letterSpacing = `${track}px`; g.textBaseline = "alphabetic"; g.fillStyle = "#000";
   g.fillText(word, 10, 250);
   const t = new THREE.CanvasTexture(c);
   t.userData.ratio = c.height / c.width;
-  return (words[word] = t);
+  return (words[id] = t);
 }
 function setWorld(w, side, q, box) {
   w.hi.set(q.hi); w.bg.set(q.bg);
   w.tint.set(q.dark ? "#ffdceb" : q.tint.slice(0, 7));
   uni["a" + side].value = box.word ? parseInt(q.tint.slice(7) || "26", 16) / 255 : 0;
-  const t = wordTex(q.word);
+  const t = wordTex(q.word, box.ritual ? 16 : -14);
   uni["tex" + side].value = t;
-  const width = Math.min(box.w * .94, box.wordH / t.userData.ratio);
+  const width = Math.min(box.w * .88, box.wordH / t.userData.ratio);
   w.rect.set((box.w - width) / 2, box.wordY - width * t.userData.ratio / 2, width, width * t.userData.ratio);
 }
 
@@ -158,8 +160,8 @@ function layout(slot) {
   }
   if (kind === "pdp") return {w, h, top: h * .12, floor: h * .86, cx: w / 2, word: true, wordY: h * .34, wordH: h * .34, bits: true, fy: 1};
   if (kind === "preview") return {w, h, top: h * .12, floor: h * .74, cx: w / 2, word: true, wordY: h * .34, wordH: h * .3, bits: true, fy: .8};
-  if (wide) return {w, h, top: h * .14, floor: h * .72, cx: w * .62, word: true, wordY: h * .3, wordH: h * .42, bits: true, fy: .9, ritual: true};
-  return {w, h, top: h * .1, floor: h * .6, cx: w / 2, word: true, wordY: h * .22, wordH: h * .2, bits: true, fy: .65, ritual: true};
+  if (wide) return {w, h, top: Math.max(h * .18, 150), floor: h * .76, cx: w * .62, word: true, wordY: h * .24, wordH: h * .3, bits: true, fy: .9, ritual: true};
+  return {w, h, top: Math.max(h * .17, 124), floor: h * .63, cx: w / 2, word: true, wordY: h * .2, wordH: h * .17, bits: true, fy: .65, ritual: true};
 }
 /** world units per CSS pixel on the plane z */
 const unit = (box, z = 0) => (2 * Math.tan((camera.fov * Math.PI) / 360) * (DIST - z)) / box.h;
@@ -298,11 +300,60 @@ function frame(ms) {
 
   // shadow or water
   uni.time.value = t;
-  uni.shadow.value.set(box.cx, box.floor + 6, px * 1.25, box.ritual ? 0 : .3 * enter);
-  uni.water.value.set(box.cx, box.floor, px * 2.1, box.ritual ? 1 : 0);
-  renderer.clippingPlanes = box.ritual ? [new THREE.Plane(new THREE.Vector3(0, 1, 0), -(box.h / 2 - box.floor) * unit(box))] : [];
+  const wl = box.floor - 12; // the base sits just under the surface
+  uni.shadow.value.set(box.cx, box.ritual ? wl + 5 : box.floor + 6, px * (box.ritual ? 1.05 : 1.25), (box.ritual ? .34 : .3) * enter);
+  uni.water.value.set(box.cx, wl, px * 2.1, box.ritual ? 1 : 0);
+  const wy = (box.h / 2 - wl) * unit(box);
+  renderer.clippingPlanes = box.ritual ? [new THREE.Plane(new THREE.Vector3(0, 1, 0), -wy)] : [];
   cur.last = JSON.stringify(cur.q);
   renderer.render(scene, camera);
+  if (box.ritual && !q.upload) reflect(obj, wy);
+}
+
+/* ---------- the pack mirrored in the water: a faded, squashed copy drawn in a second pass ---------- */
+const mirrors = new Map();
+const mirrorScene = new THREE.Scene();
+mirrorScene.environment = scene.environment;
+mirrorScene.add(key.clone(), rim.clone());
+const fadeAt = {value: 0}, fadeLen = {value: 1};
+function mirrorOf(obj) {
+  let m = mirrors.get(obj);
+  if (m) return m;
+  const copy = obj.clone(true);
+  copy.position.set(0, 0, 0);
+  copy.traverse((o) => {
+    if (!o.isMesh) return;
+    const mat = o.material.clone();
+    mat.transparent = true; mat.depthWrite = false; mat.opacity = .22; mat.transmission = 0;
+    mat.onBeforeCompile = (s) => {
+      Object.assign(s.uniforms, {fadeAt, fadeLen});
+      s.fragmentShader = "uniform float fadeAt, fadeLen;\n" + s.fragmentShader.replace("#include <dithering_fragment>",
+        "#include <dithering_fragment>\n gl_FragColor.a *= clamp(1. - (fadeAt - gl_FragCoord.y) / fadeLen, 0., 1.);");
+    };
+    o.material = mat;
+  });
+  m = new THREE.Group();
+  m.matrixAutoUpdate = false;
+  m.add(copy);
+  mirrors.set(obj, m);
+  return m;
+}
+const flip = new THREE.Matrix4(), shift = new THREE.Matrix4();
+function reflect(obj, wy) {
+  const m = mirrorOf(obj);
+  mirrorScene.children.filter((c) => c.isGroup).forEach((c) => mirrorScene.remove(c));
+  mirrorScene.add(m);
+  obj.updateWorldMatrix(true, false);
+  m.matrix.makeTranslation(0, wy, 0).multiply(flip.makeScale(1, -.35, 1)).multiply(shift.makeTranslation(0, -wy, 0)).multiply(obj.matrixWorld);
+  m.matrixWorldNeedsUpdate = true;
+  const ratio = renderer.getPixelRatio();
+  fadeAt.value = canvas.height / 2 + wy / unit({h: canvas.height / ratio}) * ratio;
+  fadeLen.value = canvas.height * .16;
+  renderer.clippingPlanes = [new THREE.Plane(new THREE.Vector3(0, -1, 0), wy)];
+  renderer.autoClear = false;
+  renderer.clearDepth();
+  renderer.render(mirrorScene, camera);
+  renderer.autoClear = true;
 }
 
 /* ---------- stills of the real models for cards, dock and bag ---------- */

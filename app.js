@@ -163,7 +163,7 @@ function home() {
     }).join("");
   return `${hero()}
     <section class="page" id="shop"><div class="mono">— The shelf</div><h2>Six things.<br>That's the range.</h2><div class="grid">${cards}</div></section>
-    <section class="page" id="inside"><div class="mono">— What's inside</div><h2>Clean ingredients.<br>No fillers.</h2><div class="rail">${inside}</div></section>
+    <section class="page" id="inside"><div class="mono">— What's inside</div><h2>Clean ingredients.<br>No fillers.</h2><div class="railwrap"><button class="arrow" data-rail="-1" aria-label="Previous ingredients">‹</button><div class="rail">${inside}</div><button class="arrow" data-rail="1" aria-label="More ingredients">›</button></div></section>
     <div id="ritual">${ritual}</div>
     <footer><div class="logo">SOLÉA<sup>®</sup></div>
       <p>SOLÉA is a demo brand. Products and prices are samples; no order is placed and no money is taken.</p>
@@ -212,7 +212,7 @@ function studio(k) {
       <div class="swatches">${KEYS.map((x) => `<button data-world="${k},${x}" aria-label="${BASE[x].word} colour" aria-pressed="${x === q.world}" style="background:${BASE[x].bg}"></button>`).join("")}</div>
       <label class="f">Product name<input id="s-name" maxlength="28" value="${esc(q.name)}"></label>
       <label class="f">Price for ${size} (₹)<input id="s-price" inputmode="numeric" maxlength="6" value="${price}"></label>
-      <label class="f">New photo (PNG with no background looks best)<input id="s-photo" type="file" accept="image/*"></label>
+      <label class="f">New photo (PNG with no background looks best)<input id="s-photo" type="file" accept="image/*"><br><span class="upload">Upload Photo</span></label>
       <div class="saved" id="s-ok" role="status"></div>
       <a class="btn" href="#/p/${k}">See it on the store →</a>
       <button class="btn line" data-reset="${k}">Reset this product</button>
@@ -270,8 +270,9 @@ function onScroll() {
   const inner = document.body.classList.contains("inner");
   const past = scrollY > innerHeight * .75;
   document.body.classList.toggle("scrolled", past);
-  $("#top").classList.toggle("solid", inner || past);
-  $("#top").style.color = !inner && !past && BASE[current].dark ? "#fbede2" : "";
+  const moved = scrollY > 40;
+  $("#top").classList.toggle("solid", inner || moved);
+  $("#top").style.color = !inner && !moved && BASE[current].dark ? "#fbede2" : "";
 }
 
 document.addEventListener("click", (e) => {
@@ -288,6 +289,7 @@ document.addEventListener("click", (e) => {
     $(".pdp .det").replaceWith($(".det", tmp));
     shot.dataset.scale = +s === product(k).sizes.length - 1 ? 1 : .82;
   }
+  else if (d.rail) $(".rail").scrollBy({left: d.rail * 336, behavior: "smooth"});
   else if (d.world) { const [k, w] = d.world.split(","); setEdit(k, "world", w); route(); }
   else if ("open" in d) bagOpen(true);
   else if ("close" in d) bagOpen(false);
