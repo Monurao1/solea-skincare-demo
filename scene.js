@@ -37,14 +37,15 @@ const uni = {
   res: {value: new THREE.Vector2(1, 1)}, center: {value: new THREE.Vector2()}, radius: {value: 0}, time: {value: 0}, water: {value: new THREE.Vector4(0, 0, 0, 0)},
   hiA: {value: A.hi}, bgA: {value: A.bg}, tintA: {value: A.tint}, aA: {value: 0}, texA: {value: blankTex}, rectA: {value: A.rect},
   hiB: {value: B.hi}, bgB: {value: B.bg}, tintB: {value: B.tint}, aB: {value: 0}, texB: {value: blankTex}, rectB: {value: B.rect},
-  shadow: {value: new THREE.Vector4(0, 0, 1, 0)},
+  shadow: {value: new THREE.Vector4(0, 0, 1, 0)}, horizon: {value: 0},
+  ripple: {value: new THREE.TextureLoader().load("img/water.webp")},
 };
 const backdrop = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
   uniforms: uni, depthWrite: false, depthTest: false,
   vertexShader: "varying vec2 v; void main(){ v = uv; gl_Position = vec4(position.xy, .999, 1.); }",
   fragmentShader: `
     uniform vec2 res, center; uniform float radius, time, aA, aB; uniform vec4 water, shadow, rectA, rectB;
-    uniform vec3 hiA, bgA, tintA, hiB, bgB, tintB; uniform sampler2D texA, texB;
+    uniform vec3 hiA, bgA, tintA, hiB, bgB, tintB; uniform sampler2D texA, texB, ripple; uniform float horizon;
     varying vec2 v;
     vec3 paint(vec3 hi, vec3 bg, vec3 tint, float a, sampler2D tex, vec4 r, vec2 px){
       float d = length((px - res * vec2(.5, .42)) / res);
@@ -60,14 +61,22 @@ const backdrop = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderM
       if (d < 1.) c = mix(paint(hiB, bgB, tintB, aB, texB, rectB, px), c, smoothstep(-1., 1., d));
       float s = length((px - shadow.xy) / vec2(shadow.z, shadow.z * .13));
       c *= 1. - shadow.w * (1. - smoothstep(.1, 1., s));
-      if (water.w > 0. && px.y > water.y - 50.) {
-        float f = water.w * smoothstep(-50., 150., px.y - water.y);
+      if (water.w > 0. && px.y > horizon - 70.) {
+        // the pool: starts at the horizon, well above the pack's base
+        float f = water.w * smoothstep(-70., 110., px.y - horizon);
+        float depth = clamp((px.y - horizon) / max(1., res.y - horizon), 0., 1.);
+        vec2 wuv = vec2(px.x / res.x + sin(px.y * .045 + time * .8) * .004, depth);
+        float lum = dot(texture2D(ripple, vec2(wuv.x, 1. - wuv.y)).rgb, vec3(.333));
+        c *= 1. + f * clamp((lum - .55) * .55, -.16, .16);
+        c = mix(c, c * .9, f);
         vec2 q = (px - water.xy) / vec2(water.z, water.z * .2);
         float l = length(q);
         float ring = pow(max(0., sin(l * 13. - time * 2.6)), 10.) * exp(-l * .9);
         float flow = sin(px.x * .02 + time + px.y * .09) * sin(px.x * .007 - time * .6 + px.y * .05);
-        c = mix(c, c * .92, f);
-        c += ring * .34 * water.w * smoothstep(-24., 8., px.y - water.y) + max(0., flow) * .045 * f;
+        c += ring * .34 * f + max(0., flow) * .05 * f;
+        // dark contact line right where the pack meets the water
+        float touch = length((px - water.xy - vec2(0., 2.)) / vec2(water.z * .34, 7.));
+        c *= 1. - .3 * water.w * (1. - smoothstep(.55, 1.15, touch));
       }
       gl_FragColor = vec4(c, 1.);
       #include <colorspace_fragment>
@@ -156,12 +165,12 @@ function layout(slot) {
   const w = slot.clientWidth, h = slot.clientHeight, kind = slot.dataset["3d"], wide = w >= 900;
   if (kind === "hero") {
     const top = wide ? h * .15 : 84, floor = wide ? h * .81 : h - 322;
-    return {w, h, top, floor, cx: w / 2, word: true, wordY: top + (floor - top) * .46, wordH: h * .42, bits: true, fy: wide ? 1 : (floor + 40) / h};
+    return {w, h, top, floor, cx: w / 2, word: true, wordY: top + (floor - top) * .46, wordH: h * .42, bits: false, fy: wide ? 1 : (floor + 40) / h};
   }
   if (kind === "pdp") return {w, h, top: h * .12, floor: h * .86, cx: w / 2, word: true, wordY: h * .34, wordH: h * .34, bits: true, fy: 1};
-  if (kind === "preview") return {w, h, top: h * .12, floor: h * .74, cx: w / 2, word: true, wordY: h * .34, wordH: h * .3, bits: true, fy: .8};
-  if (wide) return {w, h, top: Math.max(h * .18, 150), floor: h * .76, cx: w * .62, word: true, wordY: h * .24, wordH: h * .3, bits: true, fy: .9, ritual: true};
-  return {w, h, top: Math.max(h * .17, 124), floor: h * .63, cx: w / 2, word: true, wordY: h * .2, wordH: h * .17, bits: true, fy: .65, ritual: true};
+  if (kind === "preview") return {w, h, top: h * .12, floor: h * .74, cx: w / 2, word: true, wordY: h * .23, wordH: h * .26, bits: true, fy: .8};
+  if (wide) return {w, h, top: Math.max(h * .18, 150), floor: h * .73, horizon: h * .5, cx: w * .62, word: true, wordY: h * .24, wordH: h * .3, bits: true, fy: .9, ritual: true};
+  return {w, h, top: Math.max(h * .17, 124), floor: h * .64, horizon: h * .5, cx: w / 2, word: true, wordY: h * .2, wordH: h * .17, bits: true, fy: .65, ritual: true};
 }
 /** world units per CSS pixel on the plane z */
 const unit = (box, z = 0) => (2 * Math.tan((camera.fov * Math.PI) / 360) * (DIST - z)) / box.h;
@@ -254,7 +263,7 @@ function frame(ms) {
   // the pack
   if (grab === null) { yaw += vel; vel *= .93; if (Math.abs(vel) < .002) yaw += (Math.round(yaw / (Math.PI * 2)) * Math.PI * 2 - yaw) * .045; }
   const rect = slot.getBoundingClientRect();
-  const scroll = clamp(-rect.top / box.h, 0, 1);
+  const scroll = box.ritual ? 0 : clamp(-rect.top / box.h, 0, 1); // a pack standing in water must not drift off it
   scaleNow += ((+slot.dataset.scale || 1) - scaleNow) * .12;
   const age = reduce ? 9 : t - cur.born;
   const obj = cur.spin.children[0];
@@ -287,6 +296,7 @@ function frame(ms) {
 
   // ingredients
   const small = Math.min(box.w, box.h);
+  cur.bits.visible = box.bits;
   cur.bits.children.forEach((o, i) => {
     const {spot: [fx, fy, z, fs], seed} = o.userData;
     const a = reduce ? 1 : out((age - .12 - i * .07) / .9);
@@ -300,8 +310,9 @@ function frame(ms) {
 
   // shadow or water
   uni.time.value = t;
-  const wl = box.floor - 12; // the base sits just under the surface
-  uni.shadow.value.set(box.cx, box.ritual ? wl + 5 : box.floor + 6, px * (box.ritual ? 1.05 : 1.25), (box.ritual ? .34 : .3) * enter);
+  const wl = box.floor - 5; // the base sits just under the surface
+  uni.shadow.value.set(box.cx, box.ritual ? wl + 3 : box.floor + 6, px * (box.ritual ? 1.0 : 1.25), (box.ritual ? .5 : .3) * enter);
+  uni.horizon.value = box.horizon || 0;
   uni.water.value.set(box.cx, wl, px * 2.1, box.ritual ? 1 : 0);
   const wy = (box.h / 2 - wl) * unit(box);
   renderer.clippingPlanes = box.ritual ? [new THREE.Plane(new THREE.Vector3(0, 1, 0), -wy)] : [];
@@ -324,7 +335,7 @@ function mirrorOf(obj) {
   copy.traverse((o) => {
     if (!o.isMesh) return;
     const mat = o.material.clone();
-    mat.transparent = true; mat.depthWrite = false; mat.opacity = .22; mat.transmission = 0;
+    mat.transparent = true; mat.depthWrite = false; mat.opacity = .34; mat.transmission = 0;
     mat.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, {fadeAt, fadeLen});
       s.fragmentShader = "uniform float fadeAt, fadeLen;\n" + s.fragmentShader.replace("#include <dithering_fragment>",
@@ -348,7 +359,7 @@ function reflect(obj, wy) {
   m.matrixWorldNeedsUpdate = true;
   const ratio = renderer.getPixelRatio();
   fadeAt.value = canvas.height / 2 + wy / unit({h: canvas.height / ratio}) * ratio;
-  fadeLen.value = canvas.height * .16;
+  fadeLen.value = canvas.height * .11;
   renderer.clippingPlanes = [new THREE.Plane(new THREE.Vector3(0, -1, 0), wy)];
   renderer.autoClear = false;
   renderer.clearDepth();

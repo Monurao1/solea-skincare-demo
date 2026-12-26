@@ -11,19 +11,11 @@ const BASE = {
 };
 const KEYS = Object.keys(BASE);
 /* floating layers: image, left %, top %, width vmin, blur px, depth */
-const FLOATS = {
-  jasmine: [["flower1", 16, 13, 13, 0, 1.2], ["flower2", 76, 46, 10, 0, 1], ["flower3", -3, 30, 18, 3, 2], ["flower4", 68, 14, 9, 1, .7], ["flower2", 88, 60, 17, 6, 2.6]],
-  dew: [["drop1", 17, 14, 13, 0, 1.2], ["drop2", 75, 48, 10, 0, 1], ["drop3", -3, 30, 17, 3, 2], ["drop2", 70, 13, 6, 0, .7], ["drop1", 88, 60, 18, 6, 2.6]],
-  cloud: [["swirl", 72, 50, 19, 0, 1.2], ["swirl", -4, 20, 17, 4, 2], ["leaf2", 22, 14, 9, 0, 1], ["leaf1", 72, 16, 9, 1, .7], ["swirl", 84, 62, 22, 7, 2.6]],
-  night: [["dry2", 17, 14, 11, 0, 1.2], ["dry1", 75, 47, 12, 0, 1], ["dry4", -3, 28, 19, 3, 2], ["dry3", 70, 13, 10, 1, .7], ["dry2", 87, 60, 18, 6, 2.6]],
-  rose: [["petal1", 17, 14, 13, 0, 1.2], ["petal2", 76, 46, 13, 0, 1], ["petal3", -3, 28, 17, 4, 2], ["petal4", 69, 14, 9, 1, .7], ["petal2", 86, 60, 22, 7, 2.6]],
-  milk: [["almond1", 18, 14, 9, 0, 1.2], ["almond2", 76, 47, 10, 0, 1], ["almond3", -2, 28, 16, 4, 2], ["almond4", 70, 14, 8, 0, .7], ["almond1", 87, 60, 18, 7, 2.6]],
-};
 const INGREDIENTS = [
-  ["Jasmine", "jasmine", "flower2", "Picked at dawn. Calms and softens."],
-  ["Golden Jojoba", "dew", "drop1", "Closest thing to your own oil."],
-  ["Oat Cream", "cloud", "swirl", "Holds water, settles redness."],
-  ["Damask Rose", "rose", "petal2", "Distilled slow, never perfumed."],
+  ["Jasmine", "jasmine", "jasmine-hq", "Picked at dawn. Calms and softens."],
+  ["Golden Jojoba", "dew", "jojoba-hq", "Closest thing to your own oil."],
+  ["Oat Cream", "cloud", "oat-hq", "Holds water, settles redness."],
+  ["Damask Rose", "rose", "rose-hq", "Distilled slow, never perfumed."],
   ["Sweet Almond", "milk", "almond1", "Lifts the day off, gently."],
 ];
 
@@ -97,12 +89,10 @@ const badgePath = Array.from({length: 44}, (_, i) => {
 
 function stage(k) {
   const q = product(k), no = "0" + (KEYS.indexOf(k) + 1), [size, price] = main(q);
-  const floats = FLOATS[k].map(([f, x, y, w, b, d], i) =>
-    `<span class="ing" style="left:${x}%;top:${y}%;--w:${w}vmin;--b:${b}px;--d:${d};--del:${.1 + i * .06}s;--dur:${3 + i * .5}s"><img src="img/ing-${f}.webp" alt=""></span>`).join("");
   return `<div class="stage${q.dark ? " dark" : ""}" style="${vars(q)}">
     <div class="call"><span></span><p><b>${CALL[k][0]}</b><br>${CALL[k][1]}</p></div>
     <div class="word" aria-hidden="true">${q.word}</div>
-    <div class="pwrap"><img src="${q.photo}" alt="${esc(q.name)}"></div>${floats}
+    <div class="pwrap"><img src="${q.photo}" alt="${esc(q.name)}"></div>
     <div class="badge"><svg viewBox="-50 -50 100 100"><path d="${badgePath}"/></svg><span>N°${no}</span></div>
     <div class="info">
       <div class="mono">— ${no} / 06 · ${q.kind}</div>
@@ -154,7 +144,7 @@ function home() {
     return `<article class="card" style="${vars(q)}"><a class="art" href="#/p/${k}" style="background:${bgOf(q)}"><b aria-hidden="true">${q.word}</b><img src="${q.photo}" alt="${esc(q.name)}" loading="lazy">${!q.upload && window.SOLEA.snap ? `<img class="shot3d" src="${window.SOLEA.snap[k].card}" alt="">` : ""}</a>
       <div class="row"><span>${esc(q.name)}</span><span>${inr(price)} <button data-add="${k},${q.sizes.length - 1}" aria-label="Add ${esc(q.name)} to bag" style="font-weight:700;margin-left:8px;text-decoration:underline">Add +</button></span></div></article>`;
   }).join("");
-  const inside = INGREDIENTS.map(([n, k, img, d], i) => `<div class="ic" style="background:${BASE[k].bg}"><img src="img/ing-${img}.webp" alt="" loading="lazy"><div class="mono">0${i + 1}</div><h3>${n}</h3><p>${d}</p></div>`).join("");
+  const inside = INGREDIENTS.map(([n, k, img, d], i) => `<div class="ic${img.endsWith("-hq") ? " full" : ""}" style="background:${BASE[k].bg}"><img src="img/ing-${img}.webp" alt="" loading="lazy"><div class="mono">0${i + 1}</div><h3>${n}</h3><p>${d}</p></div>`).join("");
   const ritual = [["milk", "01", "Wash, gently.", "Massage the milk onto dry skin, add a little water, rinse."], ["rose", "02", "Mist.", "Two sprays of rose on damp skin. It helps everything after it."]]
     .map(([k, n, t, d]) => {
       const q = product(k);
